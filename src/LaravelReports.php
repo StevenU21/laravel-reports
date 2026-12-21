@@ -5,14 +5,15 @@ namespace Deifhelt\LaravelReports;
 use Deifhelt\LaravelReports\Exceptions\ReportException;
 use Deifhelt\LaravelReports\Interfaces\PdfRenderer;
 use Deifhelt\LaravelReports\Interfaces\ReportDefinition;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Symfony\Component\HttpFoundation\Response;
 
 class LaravelReports
 {
-    public function __construct(private readonly PdfRenderer $pdfRenderer)
-    {
-    }
+    public function __construct(private readonly PdfRenderer $pdfRenderer) {}
 
     /**
      * Process a report request (Stream or Download).
@@ -23,20 +24,9 @@ class LaravelReports
      */
     public function process(ReportDefinition $report, Request $request, string $title = 'Report'): Response
     {
-        $query = $report->query($request);
+        $type = $this->wantsStream($request) ? 'stream' : 'download';
 
-        // Validation logic
-        if ($report->shouldValidateLimit()) {
-            $this->validateQuery($query);
-        }
-
-        // Decide between stream or download based on request input
-        // Default to download unless 'preview' or 'stream' is present
-        if ($request->has('preview') || $request->has('stream')) {
-            return $this->generatePdfResponse($report, $request, 'stream', $query, $title);
-        }
-
-        return $this->generatePdfResponse($report, $request, 'download', $query, $title);
+        return $this->renderReport($report, $request, $type, $title);
     }
 
     /**
@@ -48,26 +38,33 @@ class LaravelReports
     {
         $count = 0;
 
-        // Handle Eloquent Builder, Query Builder, or Relation
-        if (
-            $query instanceof \Illuminate\Database\Eloquent\Builder ||
+        if ($query === null) {
+            $count = 0;
+        } elseif (
+            $query instanceof Builder ||
             $query instanceof \Illuminate\Database\Query\Builder ||
-            $query instanceof \Illuminate\Database\Eloquent\Relations\Relation
+            $query instanceof Relation
         ) {
+            $baseQuery = clone $query->toBase();
+            $queryLimit = $baseQuery->limit;
+            $queryOffset = $baseQuery->offset ?? 0;
 
-            // Optimization for builders
             try {
-                $count = $query->toBase()->getCountForPagination();
-            } catch (\Throwable $e) {
-                $count = $query->count();
+                $count = $baseQuery->getCountForPagination();
+            } catch (\Throwable) {
+                $count = (clone $query)->count();
             }
-        } elseif ($query instanceof \Illuminate\Support\Collection || is_array($query)) {
+
+            if ($queryLimit !== null) {
+                $count = max(0, min($count - (int) $queryOffset, (int) $queryLimit));
+            }
+        } elseif ($query instanceof \Countable || is_array($query)) {
             $count = count($query);
+        } elseif (is_object($query) && method_exists($query, 'count')) {
+            $count = (int) $query->count();
         } else {
-            // Fallback
-            if (method_exists($query, 'count')) {
-                $count = $query->count();
-            }
+            // Non-null single object/model/scalar (e.g. a single Eloquent Model)
+            $count = 1;
         }
 
         if ($count === 0) {
@@ -76,9 +73,9 @@ class LaravelReports
             );
         }
 
-        $limit = config('reports.limit', 1000);
+        $limit = (int) config('reports.limit', 1000);
 
-        if ($count > $limit) {
+        if ($limit > 0 && $count > $limit) {
             throw new ReportException(
                 'The report exceeds the allowed limit of '.number_format($limit).' records. Please apply more filters.'
             );
@@ -87,18 +84,50 @@ class LaravelReports
 
     /**
      * Stream the PDF to the browser.
+     *
+     * @throws ReportException
      */
-    public function stream(ReportDefinition $definition, Request $request): Response
+    public function stream(ReportDefinition $definition, Request $request, string $title = 'Report'): Response
     {
-        return $this->generatePdfResponse($definition, $request, 'stream');
+        return $this->renderReport($definition, $request, 'stream', $title);
     }
 
     /**
      * Download the PDF.
+     *
+     * @throws ReportException
      */
-    public function download(ReportDefinition $definition, Request $request): Response
+    public function download(ReportDefinition $definition, Request $request, string $title = 'Report'): Response
     {
-        return $this->generatePdfResponse($definition, $request, 'download');
+        return $this->renderReport($definition, $request, 'download', $title);
+    }
+
+    /**
+     * Determine whether the request asks for inline streaming.
+     */
+    protected function wantsStream(Request $request): bool
+    {
+        return $request->boolean('preview') || $request->boolean('stream');
+    }
+
+    /**
+     * Execute query, validate limits when enabled, and render the PDF response.
+     *
+     * @throws ReportException
+     */
+    protected function renderReport(
+        ReportDefinition $definition,
+        Request $request,
+        string $type,
+        string $title = 'Report'
+    ): Response {
+        $query = $definition->query($request);
+
+        if ($definition->shouldValidateLimit()) {
+            $this->validateQuery($query);
+        }
+
+        return $this->generatePdfResponse($definition, $request, $type, $query, $title);
     }
 
     /**
@@ -110,15 +139,14 @@ class LaravelReports
         string $type,
         mixed $query = null,
         string $title = 'Report'
-    ): Response
-    {
+    ): Response {
         $query = $query ?? $definition->query($request);
 
         $data = $query;
         if (
-            $query instanceof \Illuminate\Database\Eloquent\Builder ||
+            $query instanceof Builder ||
             $query instanceof \Illuminate\Database\Query\Builder ||
-            $query instanceof \Illuminate\Database\Eloquent\Relations\Relation
+            $query instanceof Relation
         ) {
             $data = $query->get();
         }
@@ -130,17 +158,17 @@ class LaravelReports
             'title' => $title,
         ];
 
+        $collectionData = $this->normalizeToCollection($data);
+
         // Add summary if exists
         if (method_exists($definition, 'summary')) {
-            $viewData['summary'] = $definition->summary($data instanceof \Illuminate\Support\Collection ? $data : collect([$data]));
+            $viewData['summary'] = $definition->summary($collectionData);
             $viewData['totals'] = $viewData['summary'];
         }
 
         // Add extra view data
         if (method_exists($definition, 'viewData')) {
-            // Handle if data is single model vs collection
-            $currData = $data instanceof \Illuminate\Support\Collection ? $data : collect([$data]);
-            $viewData = array_merge($viewData, $definition->viewData($currData));
+            $viewData = array_merge($viewData, $definition->viewData($collectionData));
         } else {
             // Default trait might handle this, but if not using trait:
             $viewData['data'] = $data;
@@ -161,8 +189,40 @@ class LaravelReports
             $orientation = $definition->orientation();
         }
 
+        $filename = $this->sanitizeFilename($definition->filename());
+
         return $type === 'stream'
-            ? $this->pdfRenderer->stream($definition->view(), $viewData, $paper, $orientation, $definition->filename())
-            : $this->pdfRenderer->download($definition->view(), $viewData, $paper, $orientation, $definition->filename());
+            ? $this->pdfRenderer->stream($definition->view(), $viewData, $paper, $orientation, $filename)
+            : $this->pdfRenderer->download($definition->view(), $viewData, $paper, $orientation, $filename);
+    }
+
+    /**
+     * Normalize report data into a Collection without double-wrapping arrays or nulls.
+     */
+    protected function normalizeToCollection(mixed $data): Collection
+    {
+        if ($data instanceof Collection) {
+            return $data;
+        }
+
+        if ($data === null) {
+            return collect();
+        }
+
+        if (is_array($data)) {
+            return collect($data);
+        }
+
+        return collect([$data]);
+    }
+
+    /**
+     * Strip header-breaking and path-separator characters from download filenames.
+     */
+    protected function sanitizeFilename(string $filename): string
+    {
+        $sanitized = str_replace(["\r", "\n", "\0", '/', '\\', '"'], '', trim($filename));
+
+        return $sanitized !== '' ? $sanitized : 'report.pdf';
     }
 }

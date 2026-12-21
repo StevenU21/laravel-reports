@@ -11,8 +11,8 @@
     ],
     "license": "MIT",
     "support": {
-        "issues": "https://github.com/deifhelt/laravel-reports/issues",
-        "source": "https://github.com/deifhelt/laravel-reports"
+        "issues": "https://github.com/StevenU21/laravel-reports/issues",
+        "source": "https://github.com/StevenU21/laravel-reports"
     },
     "authors": [
         {
@@ -44,8 +44,7 @@
     },
     "autoload": {
         "psr-4": {
-            "Deifhelt\\LaravelReports\\": "src/",
-            "Deifhelt\\LaravelReports\\Database\\Factories\\": "database/factories/"
+            "Deifhelt\\LaravelReports\\": "src/"
         }
     },
     "autoload-dev": {

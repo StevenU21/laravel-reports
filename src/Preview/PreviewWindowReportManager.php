@@ -2,6 +2,7 @@
 
 namespace Deifhelt\LaravelReports\Preview;
 
+use Deifhelt\LaravelReports\Exceptions\ReportException;
 use Deifhelt\LaravelReports\Interfaces\PreviewWindowOpener;
 use Deifhelt\LaravelReports\Interfaces\ReportDefinition;
 use Deifhelt\LaravelReports\LaravelReports;
@@ -13,14 +14,13 @@ class PreviewWindowReportManager
     public function __construct(
         private readonly LaravelReports $reports,
         private readonly PreviewWindowOpener $opener,
-    ) {
-    }
+    ) {}
 
     /**
      * If the request wants preview/stream, returns the PDF Response (stream).
      * Otherwise validates (optional) and opens a preview window, returning 204.
      *
-     * @throws \Deifhelt\LaravelReports\Exceptions\ReportException
+     * @throws ReportException
      */
     public function process(
         ReportDefinition $report,
@@ -38,8 +38,8 @@ class PreviewWindowReportManager
         }
 
         $params = array_merge(
-            $this->safeRouteParams($request),
             $request->query(),
+            $this->safeRouteParams($request),
             $extraParams,
             ['preview' => 1]
         );
@@ -51,7 +51,7 @@ class PreviewWindowReportManager
 
     private function wantsPreview(Request $request): bool
     {
-        return $request->has('preview') || $request->has('stream');
+        return $request->boolean('preview') || $request->boolean('stream');
     }
 
     /**
@@ -72,6 +72,7 @@ class PreviewWindowReportManager
         foreach ($route->parameters() as $key => $value) {
             if (is_scalar($value) || $value === null) {
                 $params[$key] = $value;
+
                 continue;
             }
 

@@ -1,6 +1,6 @@
 <?php
 
-use App\Reports\{{ class }};
+use {{ namespacedClass }};
 
 it('can instantiate {{ class }}', function () {
     $report = new {{ class }}();

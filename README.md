@@ -49,13 +49,9 @@ DomPDF settings (fonts, remote assets, security, etc.) are configured in your ap
 - [Configuration](docs/configuration.md)
 - [Usage (index)](docs/usage.md)
 
-## Notes
-
-- This package ships with an example migration stub via package tools; PDF rendering does not require a database table.
-
 ## Credits
 
-- [Deifhelt Ulloa](https://github.com/deifhelt)
+- [Deifhelt Ulloa](https://github.com/StevenU21)
 - [All Contributors](../../contributors)
 
 ## License

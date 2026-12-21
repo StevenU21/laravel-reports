@@ -3,6 +3,7 @@
 namespace Deifhelt\LaravelReports\Commands;
 
 use Illuminate\Console\GeneratorCommand;
+use Illuminate\Contracts\Filesystem\FileNotFoundException;
 use Symfony\Component\Console\Input\InputOption;
 
 class MakeReportCommand extends GeneratorCommand
@@ -84,11 +85,39 @@ class MakeReportCommand extends GeneratorCommand
     }
 
     /**
+     * Get kebab-cased view segments preserving subdirectories.
+     *
+     * @return array<int, string>
+     */
+    protected function getViewSegments(string $name): array
+    {
+        $defaultNamespace = trim($this->getDefaultNamespace(trim($this->rootNamespace(), '\\')), '\\');
+        $normalized = trim(str_replace('/', '\\', $name), '\\');
+
+        if (str_starts_with($normalized, $defaultNamespace.'\\')) {
+            $normalized = substr($normalized, strlen($defaultNamespace) + 1);
+        }
+
+        return array_values(array_filter(array_map(
+            fn (string $segment): string => str($segment)->kebab()->toString(),
+            explode('\\', $normalized)
+        )));
+    }
+
+    /**
      * Get the view name in dot notation.
      */
     protected function getViewName($name)
     {
-        return str($name)->classBasename()->kebab();
+        return implode('.', $this->getViewSegments((string) $name));
+    }
+
+    /**
+     * Get the relative view file path without extension.
+     */
+    protected function getViewRelativePath($name): string
+    {
+        return implode('/', $this->getViewSegments((string) $name));
     }
 
     /**
@@ -96,7 +125,7 @@ class MakeReportCommand extends GeneratorCommand
      */
     protected function getFileName($name)
     {
-        return str($name)->classBasename()->snake();
+        return str((string) $name)->replace('/', '\\')->classBasename()->snake()->toString();
     }
 
     /**
@@ -104,7 +133,7 @@ class MakeReportCommand extends GeneratorCommand
      *
      * @return bool|null
      *
-     * @throws \Illuminate\Contracts\Filesystem\FileNotFoundException
+     * @throws FileNotFoundException
      */
     public function handle()
     {
@@ -123,8 +152,8 @@ class MakeReportCommand extends GeneratorCommand
      */
     protected function createView()
     {
-        $viewName = $this->getViewName($this->getNameInput());
-        $path = resource_path('views/reports/'.$viewName.'.blade.php');
+        $viewPath = $this->getViewRelativePath($this->getNameInput());
+        $path = resource_path('views/reports/'.$viewPath.'.blade.php');
 
         if ($this->files->exists($path) && ! $this->option('force')) {
             $this->components->error('View already exists.');
@@ -148,7 +177,7 @@ class MakeReportCommand extends GeneratorCommand
 
         return str_replace(
             ['{{ class }}', '{{ date }}'],
-            [str($this->getNameInput())->classBasename(), now()->format('Y-m-d H:i:s')],
+            [str($this->getNameInput())->replace('/', '\\')->classBasename()->toString(), now()->format('Y-m-d H:i:s')],
             $stub
         );
     }
@@ -158,7 +187,7 @@ class MakeReportCommand extends GeneratorCommand
      */
     protected function createTest()
     {
-        $name = str_replace('\\', '/', $this->getNameInput());
+        $name = trim(str_replace('\\', '/', $this->getNameInput()), '/');
         $path = base_path('tests/Feature/Reports/'.$name.'Test.php');
 
         if ($this->files->exists($path) && ! $this->option('force')) {
@@ -182,9 +211,10 @@ class MakeReportCommand extends GeneratorCommand
         $stub = $this->files->get(__DIR__.'/stubs/test.stub');
 
         return str_replace(
-            ['{{ class }}', '{{ view }}', '{{ filename }}'],
+            ['{{ namespacedClass }}', '{{ class }}', '{{ view }}', '{{ filename }}'],
             [
-                str($this->getNameInput())->classBasename(),
+                $this->qualifyClass($this->getNameInput()),
+                str($this->getNameInput())->replace('/', '\\')->classBasename()->toString(),
                 $this->getViewName($this->getNameInput()),
                 $this->getFileName($this->getNameInput()),
             ],

@@ -230,3 +230,133 @@ it('allows increasing max records limit', function () use (&$pdfRenderer) {
 
     expect(true)->toBeTrue();
 });
+
+it('validates limits and passes title in download and stream', function (string $method) use (&$pdfRenderer) {
+    $manager = new LaravelReports($pdfRenderer);
+    $report = new class extends TestReport
+    {
+        public $shouldValidate = true;
+
+        public function query(Request $request)
+        {
+            return collect([1, 2]);
+        }
+    };
+    $request = Request::create('/report', 'GET');
+
+    $pdfRenderer->shouldReceive($method)
+        ->with(
+            'test-view',
+            Mockery::on(fn (array $data) => ($data['title'] ?? null) === 'Custom Title'),
+            Mockery::any(),
+            Mockery::any(),
+            'test.pdf'
+        )
+        ->once()
+        ->andReturn(new Response($method));
+
+    $response = $manager->{$method}($report, $request, 'Custom Title');
+    expect($response->getContent())->toBe($method);
+})->with(['download', 'stream']);
+
+it('throws exception in download and stream when validation fails', function (string $method, array $data, string $message) use (&$pdfRenderer) {
+    $manager = new LaravelReports($pdfRenderer);
+    $report = new class($data) extends TestReport
+    {
+        public $shouldValidate = true;
+
+        public function __construct(public array $dataset) {}
+
+        public function query(Request $request)
+        {
+            return collect($this->dataset);
+        }
+    };
+
+    $request = Request::create('/report', 'GET');
+
+    expect(fn () => $manager->{$method}($report, $request))
+        ->toThrow(ReportException::class, $message);
+})->with([
+    'download empty' => ['download', [], 'No data available'],
+    'stream empty' => ['stream', [], 'No data available'],
+    'download exceeds limit' => ['download', range(1, 1001), 'exceeds the allowed limit'],
+    'stream exceeds limit' => ['stream', range(1, 1001), 'exceeds the allowed limit'],
+]);
+
+it('downloads when preview or stream query parameter is falsy', function (array $query) use (&$pdfRenderer) {
+    $manager = new LaravelReports($pdfRenderer);
+    $report = new TestReport;
+    $request = Request::create('/report', 'GET', $query);
+
+    $pdfRenderer->shouldReceive('download')
+        ->with('test-view', Mockery::any(), Mockery::any(), Mockery::any(), 'test.pdf')
+        ->once()
+        ->andReturn(new Response('downloaded'));
+
+    $pdfRenderer->shouldNotReceive('stream');
+
+    $response = $manager->process($report, $request);
+    expect($response->getContent())->toBe('downloaded');
+})->with([
+    'preview=0' => [['preview' => '0']],
+    'preview=false' => [['preview' => 'false']],
+    'stream=0' => [['stream' => '0']],
+]);
+
+it('sanitizes report filename and falls back when empty', function (string $raw, string $expected) use (&$pdfRenderer) {
+    $manager = new LaravelReports($pdfRenderer);
+    $report = new class($raw) extends TestReport
+    {
+        public function __construct(private string $rawFilename) {}
+
+        public function filename(): string
+        {
+            return $this->rawFilename;
+        }
+    };
+
+    $pdfRenderer->shouldReceive('download')
+        ->with('test-view', Mockery::any(), Mockery::any(), Mockery::any(), $expected)
+        ->once()
+        ->andReturn(new Response('downloaded'));
+
+    $manager->process($report, Request::create('/report', 'GET'));
+})->with([
+    'path separators and quotes' => ["../dir\\sales\"report\r\n.pdf", '..dirsalesreport.pdf'],
+    'empty after sanitization' => ["\r\n\"/\\", 'report.pdf'],
+]);
+
+it('disables upper limit when configured limit is zero or null while still rejecting empty datasets', function (?int $limit) use (&$pdfRenderer) {
+    config(['reports.limit' => $limit]);
+
+    $manager = new LaravelReports($pdfRenderer);
+    $largeReport = new class extends TestReport
+    {
+        public $shouldValidate = true;
+
+        public function query(Request $request)
+        {
+            return collect(range(1, 1500));
+        }
+    };
+
+    $pdfRenderer->shouldReceive('download')->once()->andReturn(new Response('downloaded'));
+    $manager->process($largeReport, Request::create('/report', 'GET'));
+
+    $emptyReport = new class extends TestReport
+    {
+        public $shouldValidate = true;
+
+        public function query(Request $request)
+        {
+            return collect([]);
+        }
+    };
+
+    expect(fn () => $manager->process($emptyReport, Request::create('/report', 'GET')))
+        ->toThrow(ReportException::class, 'No data available');
+})->with([
+    'zero limit' => [0],
+    'null limit' => [null],
+]);

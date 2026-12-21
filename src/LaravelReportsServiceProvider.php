@@ -31,14 +31,16 @@ class LaravelReportsServiceProvider extends PackageServiceProvider
         $package
             ->name('laravel-reports')
             ->hasConfigFile('reports')
-            ->hasMigration('create_laravel_reports_table')
             ->hasCommand(Commands\MakeReportCommand::class);
     }
 
     public function bootingPackage()
     {
-        $this->publishes([
-            __DIR__ . '/../config/reports.php' => config_path('reports.php'),
-        ], 'laravel-reports-config');
+        if ($this->app->runningInConsole()) {
+            // Spatie strips the 'laravel-' prefix (registering 'reports-config'); keep 'laravel-reports-config' for backwards compatibility.
+            $this->publishes([
+                __DIR__.'/../config/reports.php' => config_path('reports.php'),
+            ], 'laravel-reports-config');
+        }
     }
 }
