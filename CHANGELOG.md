@@ -2,6 +2,10 @@
 
 All notable changes to `laravel-reports` will be documented in this file.
 
+## v1.2.1 - 2026-12-21
+
+**Full Changelog**: https://github.com/StevenU21/laravel-reports/compare/v1.2.0...v1.2.1
+
 ## v1.2.0 - 2026-12-21
 
 **Full Changelog**: https://github.com/StevenU21/laravel-reports/compare/v1.1.2...v1.2.0
