@@ -61,6 +61,8 @@ use Deifhelt\LaravelReports\Interfaces\PdfRenderer;
 $this->app->singleton(PdfRenderer::class, MyPdfRenderer::class);
 ```
 
+To support `LaravelReports::output()`, implement `Deifhelt\LaravelReports\Interfaces\RawPdfRenderer` (which extends `PdfRenderer` with `output()`).
+
 ## Next
 
 - [Usage (index)](usage.md)

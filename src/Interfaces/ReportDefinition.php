@@ -11,7 +11,7 @@ interface ReportDefinition
     /**
      * Returns the query builder or data collection source.
      *
-     * @return Builder|Collection|mixed
+     * @return mixed
      */
     public function query(Request $request);
 

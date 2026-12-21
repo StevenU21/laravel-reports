@@ -13,9 +13,9 @@ public function shouldValidateLimit(): bool
 
 When enabled, the package:
 
-- Throws a `ReportException` if the result count is `0`
-- Throws a `ReportException` if the result count is greater than `config('reports.limit')`
-- Applies consistently across `process()`, `stream()`, and `download()`
+- Throws `EmptyReportException` (subclass of `ReportException`) if the result count is `0`
+- Throws `ReportLimitExceededException` (subclass of `ReportException`) if the result count is greater than `config('reports.limit')`
+- Applies consistently across `process()`, `stream()`, `download()`, and `output()`
 - Respects `->limit(...)` clauses defined on the query builder without mutating the original builder
 
 Configure the limit in `config/reports.php` (default: `1000`). Set it to `0` or `null` to disable the upper record limit while still rejecting empty datasets.

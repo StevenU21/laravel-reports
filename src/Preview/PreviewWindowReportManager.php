@@ -7,6 +7,7 @@ use Deifhelt\LaravelReports\Interfaces\PreviewWindowOpener;
 use Deifhelt\LaravelReports\Interfaces\ReportDefinition;
 use Deifhelt\LaravelReports\LaravelReports;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 use Symfony\Component\HttpFoundation\Response;
 
 class PreviewWindowReportManager
@@ -19,6 +20,8 @@ class PreviewWindowReportManager
     /**
      * If the request wants preview/stream, returns the PDF Response (stream).
      * Otherwise validates (optional) and opens a preview window, returning 204.
+     *
+     * @param  array<string, mixed>  $extraParams
      *
      * @throws ReportException
      */
@@ -60,11 +63,13 @@ class PreviewWindowReportManager
      * - Scalars are included as-is
      * - Objects with getRouteKey() are converted to route keys
      * - Everything else is ignored to avoid leaking complex objects
+     *
+     * @return array<string, mixed>
      */
     private function safeRouteParams(Request $request): array
     {
         $route = $request->route();
-        if (! $route) {
+        if (! $route instanceof Route) {
             return [];
         }
 

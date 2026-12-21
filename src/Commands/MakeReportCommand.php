@@ -66,7 +66,7 @@ class MakeReportCommand extends GeneratorCommand
 
         $model = $this->option('model');
 
-        if ($model) {
+        if (is_string($model) && $model !== '') {
             $modelClass = $this->qualifyModel($model);
             $stub = str_replace(
                 ['{{ namespacedModel }}', '{{ model }}'],
@@ -106,26 +106,34 @@ class MakeReportCommand extends GeneratorCommand
 
     /**
      * Get the view name in dot notation.
+     *
+     * @param  string  $name
+     * @return string
      */
     protected function getViewName($name)
     {
-        return implode('.', $this->getViewSegments((string) $name));
+        return implode('.', $this->getViewSegments($name));
     }
 
     /**
      * Get the relative view file path without extension.
+     *
+     * @param  string  $name
      */
     protected function getViewRelativePath($name): string
     {
-        return implode('/', $this->getViewSegments((string) $name));
+        return implode('/', $this->getViewSegments($name));
     }
 
     /**
      * Get the filename for the report.
+     *
+     * @param  string  $name
+     * @return string
      */
     protected function getFileName($name)
     {
-        return str((string) $name)->replace('/', '\\')->classBasename()->snake()->toString();
+        return str($name)->replace('/', '\\')->classBasename()->snake()->toString();
     }
 
     /**
@@ -150,7 +158,7 @@ class MakeReportCommand extends GeneratorCommand
     /**
      * Create the view for the report.
      */
-    protected function createView()
+    protected function createView(): void
     {
         $viewPath = $this->getViewRelativePath($this->getNameInput());
         $path = resource_path('views/reports/'.$viewPath.'.blade.php');
@@ -171,7 +179,7 @@ class MakeReportCommand extends GeneratorCommand
     /**
      * Build the view with the given name.
      */
-    protected function buildView()
+    protected function buildView(): string
     {
         $stub = $this->files->get(__DIR__.'/stubs/view.stub');
 
@@ -185,7 +193,7 @@ class MakeReportCommand extends GeneratorCommand
     /**
      * Create the test for the report.
      */
-    protected function createTest()
+    protected function createTest(): void
     {
         $name = trim(str_replace('\\', '/', $this->getNameInput()), '/');
         $path = base_path('tests/Feature/Reports/'.$name.'Test.php');
@@ -206,7 +214,7 @@ class MakeReportCommand extends GeneratorCommand
     /**
      * Build the test with the given name.
      */
-    protected function buildTest()
+    protected function buildTest(): string
     {
         $stub = $this->files->get(__DIR__.'/stubs/test.stub');
 
@@ -225,7 +233,7 @@ class MakeReportCommand extends GeneratorCommand
     /**
      * Get the console command options.
      *
-     * @return array
+     * @return array<int, array<int, mixed>>
      */
     protected function getOptions()
     {

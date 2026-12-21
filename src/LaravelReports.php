@@ -2,8 +2,11 @@
 
 namespace Deifhelt\LaravelReports;
 
+use Deifhelt\LaravelReports\Exceptions\EmptyReportException;
 use Deifhelt\LaravelReports\Exceptions\ReportException;
+use Deifhelt\LaravelReports\Exceptions\ReportLimitExceededException;
 use Deifhelt\LaravelReports\Interfaces\PdfRenderer;
+use Deifhelt\LaravelReports\Interfaces\RawPdfRenderer;
 use Deifhelt\LaravelReports\Interfaces\ReportDefinition;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -32,7 +35,8 @@ class LaravelReports
     /**
      * Validate the query result size.
      *
-     * @throws ReportException
+     * @throws EmptyReportException
+     * @throws ReportLimitExceededException
      */
     public function validateQuery(mixed $query): void
     {
@@ -45,7 +49,9 @@ class LaravelReports
             $query instanceof \Illuminate\Database\Query\Builder ||
             $query instanceof Relation
         ) {
-            $baseQuery = clone $query->toBase();
+            $baseQuery = $query instanceof \Illuminate\Database\Query\Builder
+                ? clone $query
+                : clone $query->toBase();
             $queryLimit = $baseQuery->limit;
             $queryOffset = $baseQuery->offset ?? 0;
 
@@ -68,15 +74,16 @@ class LaravelReports
         }
 
         if ($count === 0) {
-            throw new ReportException(
+            throw new EmptyReportException(
                 'No data available to generate the report with the selected filters.'
             );
         }
 
-        $limit = (int) config('reports.limit', 1000);
+        $rawLimit = config('reports.limit', 1000);
+        $limit = is_numeric($rawLimit) ? (int) $rawLimit : 0;
 
         if ($limit > 0 && $count > $limit) {
-            throw new ReportException(
+            throw new ReportLimitExceededException(
                 'The report exceeds the allowed limit of '.number_format($limit).' records. Please apply more filters.'
             );
         }
@@ -100,6 +107,36 @@ class LaravelReports
     public function download(ReportDefinition $definition, Request $request, string $title = 'Report'): Response
     {
         return $this->renderReport($definition, $request, 'download', $title);
+    }
+
+    /**
+     * Render the PDF and return its raw binary contents (useful for Mail, Storage, or Jobs).
+     *
+     * @throws ReportException
+     */
+    public function output(ReportDefinition $definition, ?Request $request = null, string $title = 'Report'): string
+    {
+        if (! $this->pdfRenderer instanceof RawPdfRenderer) {
+            throw new ReportException(
+                sprintf('The configured PdfRenderer (%s) must implement %s to support output().', $this->pdfRenderer::class, RawPdfRenderer::class)
+            );
+        }
+
+        $request ??= new Request;
+        $query = $definition->query($request);
+
+        if ($definition->shouldValidateLimit()) {
+            $this->validateQuery($query);
+        }
+
+        $payload = $this->prepareRenderPayload($definition, $request, $query, $title);
+
+        return $this->pdfRenderer->output(
+            $payload['view'],
+            $payload['data'],
+            $payload['paper'],
+            $payload['orientation']
+        );
     }
 
     /**
@@ -140,6 +177,24 @@ class LaravelReports
         mixed $query = null,
         string $title = 'Report'
     ): Response {
+        $payload = $this->prepareRenderPayload($definition, $request, $query, $title);
+
+        return $type === 'stream'
+            ? $this->pdfRenderer->stream($payload['view'], $payload['data'], $payload['paper'], $payload['orientation'], $payload['filename'])
+            : $this->pdfRenderer->download($payload['view'], $payload['data'], $payload['paper'], $payload['orientation'], $payload['filename']);
+    }
+
+    /**
+     * Prepare view payload, paper settings, and sanitized filename for rendering.
+     *
+     * @return array{view: string, data: array<string, mixed>, paper: string|array<int, float|int>, orientation: string, filename: string}
+     */
+    protected function prepareRenderPayload(
+        ReportDefinition $definition,
+        Request $request,
+        mixed $query = null,
+        string $title = 'Report'
+    ): array {
         $query = $query ?? $definition->query($request);
 
         $data = $query;
@@ -151,6 +206,7 @@ class LaravelReports
             $data = $query->get();
         }
 
+        /** @var array<string, mixed> $viewData */
         $viewData = [
             'data' => $data,
             // Only pass query-string filters to avoid leaking body/file inputs into the PDF
@@ -168,7 +224,10 @@ class LaravelReports
 
         // Add extra view data
         if (method_exists($definition, 'viewData')) {
-            $viewData = array_merge($viewData, $definition->viewData($collectionData));
+            $extraViewData = $definition->viewData($collectionData);
+            if (is_array($extraViewData)) {
+                $viewData = array_merge($viewData, $extraViewData);
+            }
         } else {
             // Default trait might handle this, but if not using trait:
             $viewData['data'] = $data;
@@ -176,28 +235,41 @@ class LaravelReports
 
         // Handle extraData from definition
         if (method_exists($definition, 'extraData')) {
-            $viewData = array_merge($viewData, $definition->extraData($request));
+            $extraData = $definition->extraData($request);
+            if (is_array($extraData)) {
+                $viewData = array_merge($viewData, $extraData);
+            }
         }
 
         $paper = 'letter';
         if (method_exists($definition, 'paper')) {
-            $paper = $definition->paper();
+            $candidatePaper = $definition->paper();
+            if (is_string($candidatePaper) || is_array($candidatePaper)) {
+                $paper = $candidatePaper;
+            }
         }
 
         $orientation = 'portrait';
         if (method_exists($definition, 'orientation')) {
-            $orientation = $definition->orientation();
+            $candidateOrientation = $definition->orientation();
+            if (is_string($candidateOrientation)) {
+                $orientation = $candidateOrientation;
+            }
         }
 
-        $filename = $this->sanitizeFilename($definition->filename());
-
-        return $type === 'stream'
-            ? $this->pdfRenderer->stream($definition->view(), $viewData, $paper, $orientation, $filename)
-            : $this->pdfRenderer->download($definition->view(), $viewData, $paper, $orientation, $filename);
+        return [
+            'view' => $definition->view(),
+            'data' => $viewData,
+            'paper' => $paper,
+            'orientation' => $orientation,
+            'filename' => $this->sanitizeFilename($definition->filename()),
+        ];
     }
 
     /**
      * Normalize report data into a Collection without double-wrapping arrays or nulls.
+     *
+     * @return Collection<array-key, mixed>
      */
     protected function normalizeToCollection(mixed $data): Collection
     {
@@ -206,14 +278,14 @@ class LaravelReports
         }
 
         if ($data === null) {
-            return collect();
+            return new Collection;
         }
 
         if (is_array($data)) {
-            return collect($data);
+            return new Collection($data);
         }
 
-        return collect([$data]);
+        return new Collection([$data]);
     }
 
     /**

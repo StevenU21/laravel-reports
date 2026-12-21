@@ -147,5 +147,24 @@ Notes:
 - Any query string params (like `date_from`, `date_to`, `role`, etc.) are available in your report's `query(Request $request)`.
 - Validate/allowlist filters (FormRequest) before using them in a query.
 
+## Raw PDF output (Mail, Storage, Jobs)
+
+When you need the raw PDF binary bytes (for example, to store on disk/S3 or attach to a `Mailable`), use `output()`. The `$request` argument is optional and defaults to an empty `Request`:
+
+```php
+$pdfBytes = $this->laravelReports->output(
+    definition: new SingleSalesReport($sale),
+    title: 'Venta #' . $sale->id,
+);
+
+Storage::put("invoices/sale-{$sale->id}.pdf", $pdfBytes);
+
+// Or inside a Mailable::attachments()
+Attachment::fromData(
+    fn () => app(LaravelReports::class)->output(new SingleSalesReport($sale)),
+    "sale-{$sale->id}.pdf"
+)->withMime('application/pdf');
+```
+
 Next: [Features & configuration](05-features-and-configuration.md)
 Back: [Blade views & data](03-views-and-data.md)

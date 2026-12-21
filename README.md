@@ -41,6 +41,7 @@ DomPDF settings (fonts, remote assets, security, etc.) are configured in your ap
 - `LaravelReports::process($report, $request, $title = 'Report')`
 - `LaravelReports::stream($report, $request, $title = 'Report')`
 - `LaravelReports::download($report, $request, $title = 'Report')`
+- `LaravelReports::output($report, $request = null, $title = 'Report')`
 
 ## Documentation
 

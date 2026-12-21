@@ -11,6 +11,9 @@ trait DefaultReportConfiguration
         return false;
     }
 
+    /**
+     * @return string|array<int, float|int>
+     */
     public function paper(): string|array
     {
         return 'letter';
@@ -21,6 +24,10 @@ trait DefaultReportConfiguration
         return 'portrait';
     }
 
+    /**
+     * @param  Collection<int|string, mixed>  $data
+     * @return array<string, mixed>
+     */
     public function viewData(Collection $data): array
     {
         return [
@@ -28,6 +35,10 @@ trait DefaultReportConfiguration
         ];
     }
 
+    /**
+     * @param  Collection<int|string, mixed>  $data
+     * @return array<string, mixed>
+     */
     public function summary(Collection $data): array
     {
         return [];

@@ -1,7 +1,10 @@
 <?php
 
+use Deifhelt\LaravelReports\Exceptions\EmptyReportException;
 use Deifhelt\LaravelReports\Exceptions\ReportException;
+use Deifhelt\LaravelReports\Exceptions\ReportLimitExceededException;
 use Deifhelt\LaravelReports\Interfaces\PdfRenderer;
+use Deifhelt\LaravelReports\Interfaces\RawPdfRenderer;
 use Deifhelt\LaravelReports\Interfaces\ReportDefinition;
 use Deifhelt\LaravelReports\LaravelReports;
 use Deifhelt\LaravelReports\Traits\DefaultReportConfiguration;
@@ -360,3 +363,107 @@ it('disables upper limit when configured limit is zero or null while still rejec
     'zero limit' => [0],
     'null limit' => [null],
 ]);
+
+it('throws EmptyReportException and ReportLimitExceededException as ReportException subclasses', function (string $method, array $data, string $expectedException, string $message) {
+    $rawRenderer = Mockery::mock(RawPdfRenderer::class);
+    $manager = new LaravelReports($rawRenderer);
+
+    $report = new class($data) extends TestReport
+    {
+        public $shouldValidate = true;
+
+        public function __construct(public array $dataset) {}
+
+        public function query(Request $request)
+        {
+            return collect($this->dataset);
+        }
+    };
+
+    $call = fn () => $method === 'output'
+        ? $manager->output($report, Request::create('/report', 'GET'))
+        : $manager->{$method}($report, Request::create('/report', 'GET'));
+
+    expect($call)
+        ->toThrow($expectedException, $message)
+        ->and(is_subclass_of($expectedException, ReportException::class))->toBeTrue();
+})->with([
+    'process empty' => ['process', [], EmptyReportException::class, 'No data available'],
+    'download empty' => ['download', [], EmptyReportException::class, 'No data available'],
+    'stream empty' => ['stream', [], EmptyReportException::class, 'No data available'],
+    'output empty' => ['output', [], EmptyReportException::class, 'No data available'],
+    'process exceeds limit' => ['process', range(1, 1001), ReportLimitExceededException::class, 'exceeds the allowed limit'],
+    'download exceeds limit' => ['download', range(1, 1001), ReportLimitExceededException::class, 'exceeds the allowed limit'],
+    'stream exceeds limit' => ['stream', range(1, 1001), ReportLimitExceededException::class, 'exceeds the allowed limit'],
+    'output exceeds limit' => ['output', range(1, 1001), ReportLimitExceededException::class, 'exceeds the allowed limit'],
+]);
+
+it('returns raw PDF bytes from output with an explicit request and title', function () {
+    $rawRenderer = Mockery::mock(RawPdfRenderer::class);
+    $manager = new LaravelReports($rawRenderer);
+    $report = new TestReportWithExtras;
+    $request = Request::create('/report?status=paid', 'GET');
+
+    $rawRenderer->shouldReceive('output')
+        ->with(
+            'test-view',
+            Mockery::on(function (array $data) {
+                return ($data['title'] ?? null) === 'Sales Summary'
+                    && ($data['filters']['status'] ?? null) === 'paid'
+                    && ($data['extra'] ?? null) === 'value'
+                    && ($data['summary']['total'] ?? null) === 2;
+            }),
+            'a4',
+            'landscape'
+        )
+        ->once()
+        ->andReturn('%PDF-raw-bytes');
+
+    $bytes = $manager->output($report, $request, 'Sales Summary');
+
+    expect($bytes)->toBe('%PDF-raw-bytes');
+});
+
+it('returns raw PDF bytes from output without passing a request', function () {
+    $rawRenderer = Mockery::mock(RawPdfRenderer::class);
+    $manager = new LaravelReports($rawRenderer);
+    $report = new TestReport;
+
+    $rawRenderer->shouldReceive('output')
+        ->with(
+            'test-view',
+            Mockery::on(function (array $data) {
+                return ($data['title'] ?? null) === 'Report'
+                    && ($data['filters'] ?? null) === []
+                    && count($data['data']) === 2;
+            }),
+            'letter',
+            'portrait'
+        )
+        ->once()
+        ->andReturn('%PDF-no-request');
+
+    expect($manager->output($report))->toBe('%PDF-no-request');
+});
+
+it('throws ReportException fast when output is called with a renderer that does not implement RawPdfRenderer', function () {
+    $basicRenderer = Mockery::mock(PdfRenderer::class);
+    $manager = new LaravelReports($basicRenderer);
+
+    $calls = 0;
+    $report = new class($calls) extends TestReport
+    {
+        public function __construct(private int &$calls) {}
+
+        public function query(Request $request)
+        {
+            $this->calls++;
+
+            return collect(['item']);
+        }
+    };
+
+    expect(fn () => $manager->output($report))
+        ->toThrow(ReportException::class, RawPdfRenderer::class)
+        ->and($calls)->toBe(0);
+});

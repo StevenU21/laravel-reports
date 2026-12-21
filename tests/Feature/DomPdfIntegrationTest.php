@@ -55,4 +55,9 @@ it('renders a real PDF via DomPdfRenderer for download and stream using generate
         ->and($streamResponse->headers->get('content-disposition'))->toContain('inline')
         ->and($streamResponse->headers->get('content-disposition'))->toContain('integration-sample.pdf')
         ->and($streamResponse->getContent())->toStartWith('%PDF-');
+
+    $rawOutput = $manager->output($report);
+
+    expect($rawOutput)->toBeString()
+        ->and($rawOutput)->toStartWith('%PDF-');
 });

@@ -4,6 +4,7 @@ namespace Deifhelt\LaravelReports;
 
 use Deifhelt\LaravelReports\Interfaces\PdfRenderer;
 use Deifhelt\LaravelReports\Renderers\DomPdfRenderer;
+use Illuminate\Contracts\Foundation\Application;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -13,7 +14,7 @@ class LaravelReportsServiceProvider extends PackageServiceProvider
     {
         $this->app->singleton(PdfRenderer::class, DomPdfRenderer::class);
 
-        $this->app->singleton(LaravelReports::class, fn ($app) => new LaravelReports(
+        $this->app->singleton(LaravelReports::class, fn (Application $app) => new LaravelReports(
             $app->make(PdfRenderer::class)
         ));
 
@@ -34,7 +35,7 @@ class LaravelReportsServiceProvider extends PackageServiceProvider
             ->hasCommand(Commands\MakeReportCommand::class);
     }
 
-    public function bootingPackage()
+    public function bootingPackage(): void
     {
         if ($this->app->runningInConsole()) {
             // Spatie strips the 'laravel-' prefix (registering 'reports-config'); keep 'laravel-reports-config' for backwards compatibility.

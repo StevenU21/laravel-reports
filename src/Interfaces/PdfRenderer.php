@@ -8,6 +8,9 @@ interface PdfRenderer
 {
     /**
      * Render and stream a PDF to the browser.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  string|array<int, float|int>  $paper
      */
     public function stream(
         string $view,
@@ -19,6 +22,9 @@ interface PdfRenderer
 
     /**
      * Render and download a PDF.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  string|array<int, float|int>  $paper
      */
     public function download(
         string $view,
