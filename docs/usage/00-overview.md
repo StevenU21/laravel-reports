@@ -18,7 +18,7 @@ Laravel Reports helps you generate PDF reports in a consistent, testable way by:
 `LaravelReports::process(...)` decides the response mode based on the request:
 
 - `?preview=1` or `?stream=1`  streams in the browser
-- no flag  downloads the PDF
+- no flag (or a falsy value like `?preview=0` / `?stream=false`)  downloads the PDF
 
 ## View data contract
 

@@ -18,6 +18,8 @@ return [
 
 ```
 
+Set `limit` to `0` or `null` to disable the upper record limit (empty dataset validation still applies when `shouldValidateLimit()` returns `true`).
+
 ## DomPDF Settings
 
 Since this package is a wrapper for `barryvdh/laravel-dompdf`, you can configure PDF options directly in your Laravel application's `config/dompdf.php` file. This includes:

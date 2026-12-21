@@ -89,4 +89,6 @@ Route::get('/exports/sales/preview', [SaleExportController::class, 'openPreview'
 
 If your preview opener route includes route-model-binding params (e.g. `/exports/sales/{sale}/receipt/preview`), the helper forwards them automatically to the target route by converting models using their route keys.
 
+Route parameters and `$extraParams` always take precedence over query-string parameters (preventing the query string from overwriting route-bound models). Falsy values such as `?preview=0` or `?stream=false` open the preview window instead of streaming.
+
 Back: [Security & robustness](06-security.md)

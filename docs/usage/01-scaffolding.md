@@ -27,6 +27,7 @@ This scaffolds a `query()` method based on `User::query()`.
 - Report classes are generated under `App\Reports`.
 - Views are created under `resources/views/reports`.
 - Filenames include a timestamp suffix by default.
+- Subdirectories are supported (e.g. `Sales/DailyReport`), preserving PSR-4 namespaces (`App\Reports\Sales\`), nested views (`resources/views/reports/sales/daily-report.blade.php`), and nested tests.
 
 Next: [Defining reports](02-report-definition.md)
 Back: [Usage overview](00-overview.md)

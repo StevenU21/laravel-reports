@@ -60,6 +60,7 @@ Return any of the following:
 - Eloquent Builder
 - Query Builder
 - Relation
+- Single Eloquent Model
 - Collection / array
 
 When you return a Builder/Relation, the package will call `->get()` internally.

@@ -25,5 +25,9 @@ This package helps structure PDF generation, but your app is still responsible f
 - Always apply tenant scoping in `query()` (global scopes or explicit `where('tenant_id', ...)`)
 - Enforce authorization in your controller before generating the report
 
+## Filename safety
+
+The package automatically strips path separators (`/`, `\`), quotes, and control/newline characters from `filename()`, falling back to `report.pdf` if empty.
+
 Next: [NativePHP preview (optional)](07-nativephp-preview.md)
 Back: [Features & configuration](05-features-and-configuration.md)
